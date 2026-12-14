@@ -1,0 +1,253 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'clientId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'clientId', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.clientId is string
+        && data.clientId.size() >= 3
+        && data.clientId.size() <= 32
+        && data.clientId.matches('^[a-z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEntryCategory(cat) {
+      return cat in [
+        'Sales & Revenue',
+        'Capital Added',
+        'Stock & Material',
+        'Vendor Payment',
+        'Staff & Wages',
+        'Rent & Utilities',
+        'Transport & Fuel',
+        'Office & Petty Cash'
+      ];
+    }
+
+    function isValidLedgerEntry(data, userId, entryId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'date', 'time', 'type', 'amount', 'paymentMode',
+          'particulars', 'category', 'partyName', 'paymentStatus', 'hasGstBill',
+          'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'date', 'time', 'type', 'amount', 'paymentMode',
+          'particulars', 'category', 'partyName', 'paymentStatus', 'hasGstBill',
+          'note', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == entryId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.time is string
+        && data.time.size() == 5
+        && data.time.matches('^\\d{2}:\\d{2}$')
+        && data.type is string
+        && data.type in ['cash_in', 'cash_out']
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 1000000000
+        && data.paymentMode is string
+        && data.paymentMode in ['Cash Drawer', 'Bank / UPI']
+        && data.particulars is string
+        && data.particulars.size() >= 1
+        && data.particulars.size() <= 160
+        && data.category is string
+        && isValidEntryCategory(data.category)
+        && data.partyName is string
+        && data.partyName.size() <= 100
+        && data.paymentStatus is string
+        && data.paymentStatus in ['settled', 'pending_receive', 'pending_pay']
+        && data.hasGstBill is bool
+        && data.note is string
+        && data.note.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGeneralSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'openingBalanceSet', 'lastEodCount', 'lastEodDate', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'openingBalanceSet', 'lastEodCount', 'lastEodDate', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.openingBalanceSet is bool
+        && data.lastEodCount is number
+        && data.lastEodCount >= 0
+        && data.lastEodCount <= 1000000000
+        && data.lastEodDate is string
+        && data.lastEodDate.size() <= 10
+        && (data.lastEodDate.size() == 0 || data.lastEodDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /users/{userId}
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      // Strictly isolated PII: only the authenticated owner can read their own profile
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /users/{userId}/entries/{entryId}
+      // -----------------------------------------------------------------------
+      match /entries/{entryId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId);
+
+        // Enforce ownerId on resource.data so list queries cannot be bypassed
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidLedgerEntry(incoming(), userId, entryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidLedgerEntry(incoming(), userId, entryId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Mark Pending Udhaar as Settled
+            (
+              existing().paymentStatus != 'settled'
+              && incoming().paymentStatus == 'settled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt'])
+            )
+            ||
+            // Action 2: Edit Ledger Entry Details
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'time', 'type', 'amount', 'paymentMode', 'particulars',
+                'category', 'partyName', 'paymentStatus', 'hasGstBill', 'note', 'updatedAt'
+              ])
+            )
+          )
+          && parentUserExists(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /users/{userId}/settings/{settingId}
+      // -----------------------------------------------------------------------
+      match /settings/{settingId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && settingId == 'general';
+
+        allow list: if false;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && settingId == 'general'
+          && isValidGeneralSettings(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && settingId == 'general'
+          && isValidGeneralSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Update EOD Cash Tally
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastEodCount', 'lastEodDate', 'updatedAt'])
+            ||
+            // Action 2: Update Opening Balance Flag
+            incoming().diff(existing()).affectedKeys().hasOnly(['openingBalanceSet', 'updatedAt'])
+            ||
+            // Action 3: Combined Settings Update
+            incoming().diff(existing()).affectedKeys().hasOnly(['openingBalanceSet', 'lastEodCount', 'lastEodDate', 'updatedAt'])
+          )
+          && parentUserExists(userId);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

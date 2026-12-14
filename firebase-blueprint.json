@@ -1,0 +1,225 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Client account profile scoped to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the client.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Client or business display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "clientId": {
+          "type": "string",
+          "description": "Normalized unique Client ID used for sign-in.",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the client account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "clientId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Individual business cashbook transaction entry in INR.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique document ID matching the Firestore document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the business owner who owns this ledger entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Entry date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "description": "Entry time in 24-hour HH:mm format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Transaction direction: money added or spent.",
+          "enum": ["cash_in", "cash_out"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive INR transaction amount."
+        },
+        "paymentMode": {
+          "type": "string",
+          "description": "Physical cash drawer or digital bank/UPI.",
+          "enum": ["Cash Drawer", "Bank / UPI"]
+        },
+        "particulars": {
+          "type": "string",
+          "description": "Concise ledger description of the transaction.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Accounting category for reporting.",
+          "enum": [
+            "Sales & Revenue",
+            "Capital Added",
+            "Stock & Material",
+            "Vendor Payment",
+            "Staff & Wages",
+            "Rent & Utilities",
+            "Transport & Fuel",
+            "Office & Petty Cash"
+          ]
+        },
+        "partyName": {
+          "type": "string",
+          "description": "Optional customer, vendor, or staff name.",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "paymentStatus": {
+          "type": "string",
+          "description": "Settlement or udhaar credit/payable status.",
+          "enum": ["settled", "pending_receive", "pending_pay"]
+        },
+        "hasGstBill": {
+          "type": "boolean",
+          "description": "Indicates whether a GST tax invoice is attached/available."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional accounting note or invoice reference.",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "date",
+        "time",
+        "type",
+        "amount",
+        "paymentMode",
+        "particulars",
+        "category",
+        "partyName",
+        "paymentStatus",
+        "hasGstBill",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GeneralSettings": {
+      "title": "GeneralSettings",
+      "description": "Per-business cashbook settings including opening balance flag and latest EOD drawer tally.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the business owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "openingBalanceSet": {
+          "type": "boolean",
+          "description": "Whether the initial opening balance shortcut has been completed or dismissed."
+        },
+        "lastEodCount": {
+          "type": "number",
+          "description": "Most recent counted physical cash amount at End-of-Day."
+        },
+        "lastEodDate": {
+          "type": "string",
+          "description": "Date of last End-of-Day cash drawer tally (empty or YYYY-MM-DD).",
+          "minLength": 0,
+          "maxLength": 10
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last settings update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "openingBalanceSet",
+        "lastEodCount",
+        "lastEodDate",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private business owner profile document isolated per Firebase Auth UID."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LedgerEntry"
+      },
+      "description": "Chronological cashbook entries belonging strictly to the parent user."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/GeneralSettings"
+      },
+      "description": "Per-business cashbook configuration document (settingId: 'general')."
+    }
+  }
+}

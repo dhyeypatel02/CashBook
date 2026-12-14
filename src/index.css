@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-paper: #F7F6F2;
+  --color-surface: #FFFFFF;
+  --color-ink: #18181B;
+  --color-stone-muted: #71717A;
+  --color-hairline: #E2E0D8;
+
+  --color-cash-in: #15803D;
+  --color-cash-in-bg: #F0FDF4;
+  --color-cash-in-border: #BBF7D0;
+
+  --color-cash-out: #B91C1C;
+  --color-cash-out-bg: #FEF2F2;
+  --color-cash-out-border: #FECACA;
+
+  --color-udhaar: #B45309;
+  --color-udhaar-bg: #FFFBEB;
+  --color-udhaar-border: #FDE68A;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F7F6F2;
+    color: #18181B;
+    color-scheme: light;
+  }
+
+  html.dark {
+    background-color: #121210;
+    color: #F4F3EE;
+    color-scheme: dark;
+  }
+
+  .ledger-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

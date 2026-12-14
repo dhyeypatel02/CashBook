@@ -1,0 +1,8 @@
+{
+  "name": "Till & Ledger — Business Cashbook",
+  "description": "High-craft business cashbook, cash drawer & UPI register, party udhaar tracker, and daily expense ledger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
